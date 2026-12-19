@@ -513,7 +513,7 @@
       root.addEventListener("wheel", function (ev) {
         ev.preventDefault();
         if (ev.ctrlKey || ev.metaKey) {
-          self.zoomAt(Math.exp(-ev.deltaY * 0.01), ev.clientX, ev.clientY);
+          self.zoomAt(Math.exp(-Math.max(-100, Math.min(100, ev.deltaY)) * 0.004), ev.clientX, ev.clientY);
         } else {
           self.view.x -= ev.deltaX;
           self.view.y -= ev.deltaY;
