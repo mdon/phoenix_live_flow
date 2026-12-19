@@ -122,6 +122,8 @@
     return e;
   }
 
+  function selKey(nodes) { return Object.keys(nodes).sort().join(","); }
+
   function snap(v) { return Math.round(v / GRID) * GRID; }
 
   function curve(x1, y1, x2, y2) {
@@ -153,7 +155,10 @@
       this.bind();
       this.read();
       var saved = parse(root.dataset.viewport, null);
-      if (saved && typeof saved.zoom === "number") { this.view = saved; this.fitted = true; }
+      if (saved && isFinite(saved.zoom) && isFinite(saved.x) && isFinite(saved.y) && saved.zoom > 0) {
+        this.view = { x: saved.x, y: saved.y, zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, saved.zoom)) };
+        this.fitted = true;
+      }
       this.render();
       if (!this.fitted) { this.fit(); this.fitted = true; }
 
@@ -171,6 +176,9 @@
       document.removeEventListener("dragstart", this._dragstart);
       window.removeEventListener("pointermove", this._move);
       window.removeEventListener("pointerup", this._up);
+      window.removeEventListener("pointercancel", this._cancel);
+      window.removeEventListener("keyup", this._keyup);
+      window.removeEventListener("blur", this._cancel);
       if (this._ro) this._ro.disconnect();
     },
 
@@ -245,10 +253,10 @@
           box.dataset.sig = sig;
           self.nodeLayer.appendChild(box);
         }
-        if (!(self.drag && self.drag.kind === "nodes" && self.drag.ids[n.id])) {
-          box.style.left = (n.x || 0) + "px";
-          box.style.top = (n.y || 0) + "px";
-        }
+        var dragging = self.drag && self.drag.kind === "nodes" && self.drag.ids[n.id] && self.drag.pos[n.id];
+        var at = dragging ? self.drag.pos[n.id] : { x: n.x || 0, y: n.y || 0 };
+        box.style.left = at.x + "px";
+        box.style.top = at.y + "px";
         var st = self.status[n.id];
         box.className = "plf-node" + (self.sel.nodes[n.id] ? " sel" : "") + (n.disabled ? " disabled" : "") +
           (st ? " st-" + st : "");
@@ -399,8 +407,12 @@
         if (!self.miniMap) return;
         var r = self.mini.getBoundingClientRect();
         var m = self.miniMap;
-        var gx = (ev.clientX - r.left - m.ox) / m.s;
-        var gy = (ev.clientY - r.top - m.oy) / m.s;
+        // The viewBox (180×120) fills the content box, inside the border.
+        var bw = self.mini.clientLeft || 0, bh = self.mini.clientTop || 0;
+        var cw = (self.mini.clientWidth || 180), ch = (self.mini.clientHeight || 120);
+        var vx = (ev.clientX - r.left - bw) * 180 / cw, vy = (ev.clientY - r.top - bh) * 120 / ch;
+        var gx = (vx - m.ox) / m.s;
+        var gy = (vy - m.oy) / m.s;
         var rect = self.el.getBoundingClientRect();
         self.view.x = rect.width / 2 - gx * self.view.zoom;
         self.view.y = rect.height / 2 - gy * self.view.zoom;
@@ -447,9 +459,11 @@
     },
 
     // ── viewport ───────────────────────────────────────────────────────
+    // From the padding edge, where the layer is positioned (not the border box).
     toGraph: function (clientX, clientY) {
       var r = this.el.getBoundingClientRect();
-      return { x: (clientX - r.left - this.view.x) / this.view.zoom, y: (clientY - r.top - this.view.y) / this.view.zoom };
+      var left = r.left + this.el.clientLeft, top = r.top + this.el.clientTop;
+      return { x: (clientX - left - this.view.x) / this.view.zoom, y: (clientY - top - this.view.y) / this.view.zoom };
     },
 
     zoomAt: function (factor, cx, cy) {
@@ -473,7 +487,14 @@
     fit: function () {
       var b = this.bounds();
       var r = this.el.getBoundingClientRect();
-      if (!b || r.width === 0) { this.view = { x: 40, y: 40, zoom: 1 }; this.applyView(); return; }
+      if (!b || r.width === 0 || r.height === 0) {
+        // Hidden or empty: fit again once the canvas has a size.
+        if (b) this.needsFit = true;
+        this.view = { x: 40, y: 40, zoom: 1 };
+        this.applyView();
+        return;
+      }
+      this.needsFit = false;
       var pad = 60;
       var z = Math.min(1.2, (r.width - pad * 2) / (b.x2 - b.x1), (r.height - pad * 2) / (b.y2 - b.y1));
       z = Math.max(MIN_ZOOM, z);
@@ -530,8 +551,13 @@
       });
       this._move = function (ev) { self.move(ev); };
       this._up = function (ev) { self.up(ev); };
+      this._cancel = function () { self.cancelDrag(); };
+      this._keyup = function (e) { if (e.key === " ") self.space = false; };
       window.addEventListener("pointermove", this._move);
       window.addEventListener("pointerup", this._up);
+      window.addEventListener("pointercancel", this._cancel);
+      window.addEventListener("keyup", this._keyup);
+      window.addEventListener("blur", this._cancel);
 
       root.addEventListener("keydown", function (ev) { self.key(ev); });
 
@@ -561,13 +587,18 @@
       });
 
       if (window.ResizeObserver) {
-        this._ro = new ResizeObserver(function () { self.renderMinimap(); });
+        this._ro = new ResizeObserver(function () {
+          if (self.needsFit) self.fit();
+          self.renderMinimap();
+        });
         this._ro.observe(root);
       }
     },
 
     down: function (ev) {
       if (ev.button !== 0 && ev.button !== 1) return;
+      // One gesture at a time: a second pointer ends the first.
+      if (this.drag) this.cancelDrag();
       this.el.focus({ preventScroll: true });
       var t = ev.target;
       var port = t.closest(".plf-port");
@@ -599,6 +630,7 @@
 
       if (nodeEl) {
         var nid = nodeEl.dataset.node;
+        var selBefore = selKey(this.sel.nodes);
         if (ev.shiftKey || ev.metaKey || ev.ctrlKey) {
           if (this.sel.nodes[nid]) delete this.sel.nodes[nid]; else this.sel.nodes[nid] = true;
         } else if (!this.sel.nodes[nid]) {
@@ -611,7 +643,7 @@
           var n = self.byId[k];
           if (n) { ids[k] = true; pos[k] = { x: n.x || 0, y: n.y || 0 }; }
         });
-        this.drag = { kind: "nodes", ids: ids, pos: pos, start: pos && JSON.parse(JSON.stringify(pos)), sx: ev.clientX, sy: ev.clientY, moved: false, clicked: nid };
+        this.drag = { kind: "nodes", ids: ids, pos: pos, start: pos && JSON.parse(JSON.stringify(pos)), sx: ev.clientX, sy: ev.clientY, moved: false, clicked: nid, selChanged: selBefore !== selKey(this.sel.nodes) };
         this.render();
         return;
       }
@@ -626,6 +658,8 @@
     move: function (ev) {
       var d = this.drag;
       if (!d) return;
+      // Released outside the window: no pointerup came. Finish it here.
+      if (ev.buttons === 0 && ev.pointerType === "mouse") { this.up(ev); return; }
       if (d.kind === "pan") {
         this.view.x = d.vx + ev.clientX - d.sx;
         this.view.y = d.vy + ev.clientY - d.sy;
@@ -690,12 +724,13 @@
           if (box) box.classList.remove("dragging");
         });
         if (d.moved && !this.readonly) {
-          var moves = Object.keys(d.ids).map(function (id) {
+          var moves = Object.keys(d.ids).filter(function (id) { return self.byId[id]; }).map(function (id) {
             var n = self.byId[id];
-            if (n) { n.x = d.pos[id].x; n.y = d.pos[id].y; }
+            n.x = d.pos[id].x; n.y = d.pos[id].y;
             return { id: id, x: d.pos[id].x, y: d.pos[id].y };
           });
-          this.push("flow:move", { moves: moves });
+          if (d.selChanged) this.push("flow:select", { nodes: Object.keys(this.sel.nodes), edges: [] });
+          if (moves.length) this.push("flow:move", { moves: moves });
         } else {
           this.push("flow:select", { nodes: Object.keys(this.sel.nodes), edges: [] });
         }
@@ -705,12 +740,15 @@
         if (hot) hot.classList.remove("hot");
         var target = document.elementFromPoint(ev.clientX, ev.clientY);
         var port = target && target.closest && target.closest(".plf-port.in");
-        if (port) {
+        var onCanvas = target && this.el.contains(target) && !(target.closest && target.closest(".plf-mini, .plf-tools"));
+        if (!this.byId[d.from]) {
+          // The node it started from is gone.
+        } else if (port && this.el.contains(port)) {
           var to = port.closest(".plf-node").dataset.node;
           if (to !== d.from) {
             this.push("flow:connect", { from: d.from, from_port: d.port, to: to, to_port: port.dataset.port });
           }
-        } else {
+        } else if (onCanvas) {
           // Dropped on empty canvas: ask the server to offer a node there.
           var p = this.toGraph(ev.clientX, ev.clientY);
           this.push("flow:wire_dropped", { from: d.from, from_port: d.port, x: snap(p.x), y: snap(p.y - 20) });
@@ -731,12 +769,28 @@
       }
     },
 
+    // Ends a gesture without committing it: nodes go back, the box and the
+    // wire vanish, nothing is sent.
+    cancelDrag: function () {
+      var d = this.drag;
+      this.drag = null;
+      this.el.style.cursor = "";
+      if (!d) return;
+      if (this.boxEl) { this.boxEl.remove(); this.boxEl = null; }
+      var hot = this.el.querySelector(".plf-port.hot");
+      if (hot) hot.classList.remove("hot");
+      if (d.kind === "pan" && d.moved) this.saveView();
+      this.render();
+    },
+
     key: function (ev) {
       var tag = (ev.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || ev.target.isContentEditable) return;
       var mod = ev.metaKey || ev.ctrlKey;
       var k = ev.key.toLowerCase();
-      if (k === " ") { this.space = true; var self0 = this; window.addEventListener("keyup", function f(e) { if (e.key === " ") { self0.space = false; window.removeEventListener("keyup", f); } }); return; }
+      if (k === " ") { ev.preventDefault(); this.space = true; return; }
+      if (k === "escape" && this.drag) { this.cancelDrag(); return; }
+      if (this.drag) { ev.preventDefault(); return; } // no edits mid-gesture
       if (k === "escape") {
         this.sel = { nodes: {}, edges: {} };
         this.render();
@@ -770,7 +824,8 @@
         };
         if (copied.nodes.length === 0) return;
         ev.preventDefault();
-        this.clip = copied;
+        // A copy, not the live objects a later drag moves.
+        this.clip = JSON.parse(JSON.stringify(copied));
         if (k === "d") this.paste(30);
       } else if (mod && k === "v" && this.clip) {
         ev.preventDefault();
