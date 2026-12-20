@@ -28,6 +28,9 @@
   var GRID = 10;
   var MIN_ZOOM = 0.2;
   var MAX_ZOOM = 2.5;
+  // Below this a node's title can't be read: opening a graph never zooms out
+  // further; it starts at the first nodes instead (the button fits it all).
+  var READABLE_ZOOM = 0.65;
 
   var STYLE = [
     ".plf{position:relative;overflow:hidden;width:100%;height:100%;min-height:420px;",
@@ -155,12 +158,12 @@
       this.bind();
       this.read();
       var saved = parse(root.dataset.viewport, null);
-      if (saved && isFinite(saved.zoom) && isFinite(saved.x) && isFinite(saved.y) && saved.zoom > 0) {
+      if (saved && isFinite(saved.zoom) && isFinite(saved.x) && isFinite(saved.y) && saved.zoom >= READABLE_ZOOM) {
         this.view = { x: saved.x, y: saved.y, zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, saved.zoom)) };
         this.fitted = true;
       }
       this.render();
-      if (!this.fitted) { this.fit(); this.fitted = true; }
+      if (!this.fitted) { this.fit(true); this.fitted = true; }
 
       var self = this;
       this.handleEvent("flow:fit", function () { self.fit(); });
@@ -484,12 +487,14 @@
       this.zoomAt(f, r.left + r.width / 2, r.top + r.height / 2);
     },
 
-    fit: function () {
+    // `readable`: when the whole graph only fits below READABLE_ZOOM, show it
+    // at that zoom from its left edge, centred vertically, instead.
+    fit: function (readable) {
       var b = this.bounds();
       var r = this.el.getBoundingClientRect();
       if (!b || r.width === 0 || r.height === 0) {
         // Hidden or empty: fit again once the canvas has a size.
-        if (b) this.needsFit = true;
+        if (b) this.needsFit = readable ? "readable" : true;
         this.view = { x: 40, y: 40, zoom: 1 };
         this.applyView();
         return;
@@ -498,9 +503,14 @@
       var pad = 60;
       var z = Math.min(1.2, (r.width - pad * 2) / (b.x2 - b.x1), (r.height - pad * 2) / (b.y2 - b.y1));
       z = Math.max(MIN_ZOOM, z);
+      var x = (r.width - (b.x2 - b.x1) * z) / 2 - b.x1 * z;
+      if (readable && z < READABLE_ZOOM) {
+        z = READABLE_ZOOM;
+        x = pad - b.x1 * z;
+      }
       this.view = {
         zoom: z,
-        x: (r.width - (b.x2 - b.x1) * z) / 2 - b.x1 * z,
+        x: x,
         y: (r.height - (b.y2 - b.y1) * z) / 2 - b.y1 * z
       };
       this.applyView();
@@ -588,7 +598,7 @@
 
       if (window.ResizeObserver) {
         this._ro = new ResizeObserver(function () {
-          if (self.needsFit) self.fit();
+          if (self.needsFit) self.fit(self.needsFit === "readable");
           self.renderMinimap();
         });
         this._ro.observe(root);
