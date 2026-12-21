@@ -81,7 +81,7 @@
     "[data-plf-pending]>*{opacity:.35;transition:opacity .08s}",
     // hanging under the box, so the box (and its ports) keeps its size
     ".plf-lod-detail .plf-detail{display:block;position:absolute;left:-1px;right:-1px;top:calc(100% - 6px);z-index:1;",
-    "padding:10px 12px 8px;font-size:8px;line-height:1.4;white-space:pre-line;overflow:hidden;max-height:150px;",
+    "padding:10px 12px 8px;font-size:8px;line-height:1.4;white-space:pre-line;overflow:hidden;max-height:150px;pointer-events:none;",
     "color:color-mix(in oklab,var(--color-base-content,#111) 70%,transparent);background:var(--color-base-100,#fff);",
     "border:1px solid color-mix(in oklab,var(--color-base-content,#111) 15%,transparent);border-top:0;border-radius:0 0 10px 10px}",
     ".plf-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}",
@@ -213,6 +213,8 @@
       window.removeEventListener("keyup", this._keyup);
       window.removeEventListener("blur", this._cancel);
       if (this._ro) this._ro.disconnect();
+      clearTimeout(this.pendingTimer);
+      clearTimeout(this._vt);
     },
 
     // ── data ───────────────────────────────────────────────────────────
@@ -245,8 +247,8 @@
     // drawn faded. The server's next render drops the attribute (it is not
     // in its markup); a timer drops it when no render comes.
     markPending: function () {
-      var sel = this.el.dataset.pendingTarget;
-      var target = sel && document.querySelector(sel);
+      var sel = this.el.dataset.pendingTarget, target = null;
+      try { target = sel && document.querySelector(sel); } catch (_e) { target = null; }
       if (!target) return;
       target.setAttribute("data-plf-pending", "");
       clearTimeout(this.pendingTimer);
@@ -615,20 +617,33 @@
       // a trackpad's two-finger scroll pans. A wheel scrolls by lines, or by
       // whole notches of 50px and more with nothing sideways; a trackpad by
       // small, uneven pixel steps, often sideways too.
+      // Deltas in lines or pages are turned into pixels first. A pinch
+      // (ctrl/meta) zooms by its size, as browsers report it. Events within
+      // 60 ms of a pan are that pan going on (a trackpad's stream), so a
+      // stray whole-number step inside it does not zoom. Shift pans sideways.
       root.addEventListener("wheel", function (ev) {
         ev.preventDefault();
-        var notch = ev.deltaMode !== 0 ||
-          (ev.deltaX === 0 && Math.abs(ev.deltaY) >= 50 && Number.isInteger(ev.deltaY));
-        if (ev.ctrlKey || ev.metaKey || (notch && !ev.shiftKey)) {
-          var dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
-          self.zoomAt(Math.exp(-Math.max(-100, Math.min(100, dy)) * (notch ? 0.002 : 0.004)), ev.clientX, ev.clientY);
-        } else {
-          self.view.x -= ev.deltaX;
-          self.view.y -= ev.deltaY;
-          self.applyView();
-          self.renderMinimap();
-          self.saveView();
+        var unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1;
+        var dx = ev.deltaX * unit, dy = ev.deltaY * unit;
+        var now = Date.now();
+        var inPan = now - (self._lastPan || 0) < 60;
+        if (ev.ctrlKey || ev.metaKey) {
+          self.zoomAt(Math.exp(-Math.max(-100, Math.min(100, dy)) / 100), ev.clientX, ev.clientY);
+          return;
         }
+        var notch = !inPan && !ev.shiftKey && ev.deltaX === 0 && ev.deltaY !== 0 &&
+          (ev.deltaMode !== 0 || (Math.abs(ev.deltaY) >= 50 && Number.isInteger(ev.deltaY)));
+        if (notch) {
+          self.zoomAt(ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.clientX, ev.clientY);
+          return;
+        }
+        if (ev.shiftKey && dx === 0) { dx = dy; dy = 0; }
+        self._lastPan = now;
+        self.view.x -= dx;
+        self.view.y -= dy;
+        self.applyView();
+        self.renderMinimap();
+        self.saveView();
       }, { passive: false });
 
       root.addEventListener("pointerdown", function (ev) { self.down(ev); });
