@@ -65,15 +65,15 @@
     ".plf-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}",
     ".plf-sub{padding:6px 12px 8px;color:color-mix(in oklab,var(--color-base-content,#111) 60%,transparent);font-size:12px;line-height:1.35;",
     "word-break:break-word;overflow:hidden}",
-    ".plf-node.labelled .plf-sub{padding-right:54px}",
+    ".plf-node.labelled .plf-sub{padding-right:62px}",
     ".plf-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}",
-    ".plf-kind{font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.6}",
+    ".plf-kind{font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".plf-port{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--color-base-100,#fff);",
     "border:2px solid color-mix(in oklab,var(--color-base-content,#111) 45%,transparent);cursor:crosshair;z-index:2}",
     ".plf-port:hover,.plf-port.hot{border-color:var(--color-primary,#6366f1);background:var(--color-primary,#6366f1)}",
     ".plf-port.in{left:-8px}.plf-port.out{right:-8px}",
     ".plf-port.err{border-color:var(--color-error,#dc2626)}",
-    ".plf-plabel{position:absolute;right:12px;max-width:44px;font-size:10px;line-height:1.2;text-align:right;opacity:.7;transform:translateY(-50%);pointer-events:none;",
+    ".plf-plabel{position:absolute;right:12px;box-sizing:border-box;max-width:44px;font-size:10px;line-height:1.2;text-align:right;opacity:.7;transform:translateY(-50%);pointer-events:none;",
     "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 4px;border-radius:4px;background:var(--color-base-100,#fff)}",
     ".plf-plabel.err{color:var(--color-error,#dc2626)}",
     ".plf-badge{font-size:10px;padding:1px 6px;border-radius:999px;background:color-mix(in oklab,var(--color-base-content,#111) 10%,transparent);white-space:nowrap}",
@@ -236,7 +236,8 @@
     },
 
     nodeHeight: function (n) {
-      var ports = Math.max((n.inputs || []).length, (n.outputs || []).length, 1);
+      var outs = (n.outputs || []).length + (n.error_port && (n.outputs || []).indexOf("error") < 0 ? 1 : 0);
+      var ports = Math.max((n.inputs || []).length, outs, 1);
       return HEADER_H + Math.max(n.subtitle ? 80 : 46, ports * PORT_GAP + 14);
     },
 
@@ -245,7 +246,8 @@
       var i = list.indexOf(port);
       if (port === "error" && side === "out" && i < 0) i = list.length;
       if (i < 0) i = 0;
-      var count = side === "out" && n.error_port ? list.length + 1 : list.length;
+      var extra = side === "out" && n.error_port && list.indexOf("error") < 0;
+      var count = extra ? list.length + 1 : list.length;
       var body = this.nodeHeight(n) - HEADER_H;
       var start = HEADER_H + (body - (count - 1) * PORT_GAP) / 2;
       return start + i * PORT_GAP;
@@ -319,7 +321,7 @@
         port.title = p;
       });
       var outs = (n.outputs || []).slice();
-      if (n.error_port) outs.push("error");
+      if (n.error_port && outs.indexOf("error") < 0) outs.push("error");
       outs.forEach(function (p) {
         var port = el("div", "plf-port out" + (p === "error" ? " err" : ""), box);
         port.dataset.port = p;
@@ -464,7 +466,9 @@
       var vx2 = vx1 + rect.width / v.zoom, vy2 = vy1 + rect.height / v.zoom;
       // Only while part of the graph is out of view: a map of what is
       // already all on screen is clutter.
-      var hidden = b.x1 < vx1 || b.y1 < vy1 || b.x2 > vx2 || b.y2 > vy2;
+      // A margin for ports and edges that stick out of the node boxes.
+      var pad = 16 / v.zoom;
+      var hidden = b.x1 - pad < vx1 || b.y1 - pad < vy1 || b.x2 + pad > vx2 || b.y2 + pad > vy2;
       m.style.display = hidden ? "" : "none";
       if (!hidden) return;
       var x1 = Math.min(b.x1, vx1), y1 = Math.min(b.y1, vy1);
