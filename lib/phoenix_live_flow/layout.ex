@@ -41,11 +41,13 @@ defmodule PhoenixLiveFlow.Layout do
     incoming = Enum.group_by(edges, &elem(&1, 1), &elem(&1, 0))
 
     Enum.reduce(1..max(length(ids), 1), Map.new(ids, &{&1, 0}), fn _, rank ->
-      Map.new(ids, fn id ->
-        r = incoming |> Map.get(id, []) |> Enum.map(&(rank[&1] + 1)) |> Enum.max(fn -> 0 end)
-        {id, min(r, length(ids))}
-      end)
+      Map.new(ids, &{&1, rank_of(&1, incoming, rank, length(ids))})
     end)
+  end
+
+  defp rank_of(id, incoming, rank, cap) do
+    r = incoming |> Map.get(id, []) |> Enum.map(&(rank[&1] + 1)) |> Enum.max(fn -> 0 end)
+    min(r, cap)
   end
 
   defp sweep(columns, _edges, 0), do: columns
@@ -56,10 +58,7 @@ defmodule PhoenixLiveFlow.Layout do
         sorted =
           ids
           |> Enum.with_index()
-          |> Enum.sort_by(fn {id, i} ->
-            parents = for {a, ^id} <- edges, Map.has_key?(pos, a), do: pos[a]
-            if parents == [], do: i, else: Enum.sum(parents) / length(parents)
-          end)
+          |> Enum.sort_by(fn {id, i} -> barycenter(id, i, edges, pos) end)
           |> Enum.map(&elem(&1, 0))
 
         pos =
@@ -69,6 +68,11 @@ defmodule PhoenixLiveFlow.Layout do
       end)
 
     sweep(columns, edges, n - 1)
+  end
+
+  defp barycenter(id, i, edges, pos) do
+    parents = for {a, ^id} <- edges, Map.has_key?(pos, a), do: pos[a]
+    if parents == [], do: i, else: Enum.sum(parents) / length(parents)
   end
 
   defp get(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
