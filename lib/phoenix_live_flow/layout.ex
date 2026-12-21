@@ -11,6 +11,16 @@ defmodule PhoenixLiveFlow.Layout do
   @col 300
   @row 40
 
+  @doc """
+  Positions for `nodes`, columns left to right by the longest path from a
+  source. Edges naming a node not in `nodes` are ignored; nodes on a cycle
+  are still placed (pushed to the right), never looped over forever. Options: `heights:` (`%{id => px}`), `height:` (the
+  default node height, 110), `origin:` (`{x, y}` of the first column, `{0, 0}`).
+
+      iex> PhoenixLiveFlow.Layout.layered([%{id: "a"}, %{id: "b"}], [%{from: "a", to: "b"}])
+      %{"a" => {0, 0}, "b" => {300, 0}}
+  """
+  @spec layered([map()], [map()], keyword()) :: %{optional(term()) => {number(), number()}}
   def layered(nodes, edges, opts \\ []) do
     ids = Enum.map(nodes, &get(&1, :id))
 

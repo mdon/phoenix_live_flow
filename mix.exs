@@ -22,7 +22,11 @@ defmodule PhoenixLiveFlow.MixProject do
   end
 
   defp aliases do
-    [precommit: ["format", "compile --warnings-as-errors --force", "credo --strict", "test"]]
+    [
+      precommit: ["format", "compile --warnings-as-errors --force", "credo --strict", "test"],
+      # The hook in a real browser: needs Node and Playwright with Chromium.
+      "test.js": ["cmd node --test test/js/hook_test.mjs"]
+    ]
   end
 
   def application, do: [extra_applications: [:logger]]

@@ -53,8 +53,15 @@ defmodule PhoenixLiveFlow do
 
   The bundle is `priv/static/assets/phoenix_live_flow.js`, exposing
   `window.PhoenixLiveFlowHooks.PhoenixLiveFlow`; it injects its own styles
-  (through `PhoenixKitInternals.adoptStyle` when present, for a nonce CSP)
-  and draws with daisyUI's colour variables when they exist.
+  and draws with daisyUI's colour variables when they exist. Under a
+  Content-Security-Policy that allows styles by nonce only, pass the nonce
+  as `style_nonce` (or put it in `<meta name="csp-nonce" content="…">`);
+  inside PhoenixKit, `PhoenixKitInternals.adoptStyle` stamps it.
+
+  Icons are CSS classes on a `<span>`: `hero-*` names need the heroicons
+  Tailwind plugin that Phoenix's generator sets up (and that PhoenixKit
+  has). Any other icon set works the same way: give its class names as
+  `icon`. Without one, a node's icon slot is empty.
   """
 
   use Phoenix.Component
@@ -71,6 +78,12 @@ defmodule PhoenixLiveFlow do
   attr(:viewport, :map, default: nil, doc: "%{x:, y:, zoom:} to start from")
   attr(:track_viewport, :boolean, default: false)
   attr(:class, :string, default: "h-[600px]")
+
+  attr(:style_nonce, :string,
+    default: nil,
+    doc: "the page's style nonce, for a nonce CSP (else `<meta name=\"csp-nonce\">` is read)"
+  )
+
   attr(:rest, :global)
 
   def canvas(assigns) do
@@ -102,6 +115,7 @@ defmodule PhoenixLiveFlow do
       data-empty={@empty}
       data-viewport={@viewport_json}
       data-track-viewport={to_string(@track_viewport)}
+      data-style-nonce={@style_nonce}
       {@rest}
     >
     </div>

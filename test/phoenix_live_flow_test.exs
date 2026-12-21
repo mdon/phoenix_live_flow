@@ -43,4 +43,43 @@ defmodule PhoenixLiveFlowTest do
     assert {:none, _} = History.undo(h, 1)
     assert {:ok, 2, _} = History.redo(h, 1)
   end
+
+  doctest PhoenixLiveFlow.Layout
+
+  test "the canvas passes a style nonce on to the hook" do
+    html =
+      render_component(&PhoenixLiveFlow.canvas/1,
+        id: "f",
+        graph: %{nodes: [], edges: []},
+        style_nonce: "n0nce"
+      )
+
+    assert html =~ ~s(data-style-nonce="n0nce")
+  end
+
+  test "layout places every node of a cycle and ignores edges to unknown nodes" do
+    pos =
+      PhoenixLiveFlow.Layout.layered(
+        [%{id: "a"}, %{id: "b"}, %{id: "c"}],
+        [
+          %{from: "a", to: "b"},
+          %{from: "b", to: "c"},
+          %{from: "c", to: "b"},
+          %{from: "c", to: "zz"}
+        ]
+      )
+
+    assert Map.keys(pos) |> Enum.sort() == ["a", "b", "c"]
+    assert elem(pos["a"], 0) < elem(pos["b"], 0)
+  end
+
+  test "history keeps at most its limit, and a new change clears redo" do
+    h = Enum.reduce(1..5, History.new(3), &History.push(&2, &1))
+    assert length(h.past) == 3
+
+    {:ok, 5, h} = History.undo(h, 6)
+    assert History.can_redo?(h)
+    refute History.push(h, 5) |> History.can_redo?()
+    assert {:none, _} = History.redo(History.new(), :g)
+  end
 end

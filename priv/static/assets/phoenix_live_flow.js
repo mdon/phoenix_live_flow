@@ -15,7 +15,14 @@
  *   flow:open       {id}                       (double-click)
  *   flow:add        {type, x, y}               (palette drop)
  *   flow:paste      {nodes: [...], edges: [...], x, y}
- *   flow:undo / flow:redo / flow:layout / flow:viewport {x, y, zoom}
+ *   flow:wire_dropped {from, from_port, x, y}  (a connection let go on empty canvas)
+ *   flow:undo / flow:redo                      (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z or Y)
+ *   flow:viewport   {x, y, zoom}               (only with data-track-viewport="true")
+ *
+ * Styles: injected once as <style id="plf-style">. Under a nonce CSP the
+ * nonce comes from data-style-nonce on the canvas, else from
+ * <meta name="csp-nonce">; inside PhoenixKit, PhoenixKitInternals.adoptStyle
+ * stamps it.
  *
  * Exposes window.PhoenixLiveFlowHooks = {PhoenixLiveFlow: {...}}.
  */
@@ -124,11 +131,14 @@
   ].join("");
 
   var styleAdded = false;
-  function addStyle() {
+  function addStyle(host) {
     if (styleAdded || document.getElementById("plf-style")) { styleAdded = true; return; }
     var el = document.createElement("style");
     el.id = "plf-style";
     el.textContent = STYLE;
+    var meta = document.querySelector('meta[name="csp-nonce"]');
+    var nonce = (host && host.dataset && host.dataset.styleNonce) || (meta && meta.getAttribute("content"));
+    if (nonce) el.setAttribute("nonce", nonce);
     if (window.PhoenixKitInternals && window.PhoenixKitInternals.adoptStyle) {
       window.PhoenixKitInternals.adoptStyle(el);
     }
@@ -166,7 +176,7 @@
 
   var Hook = {
     mounted: function () {
-      addStyle();
+      addStyle(this.el);
       this.view = { x: 40, y: 40, zoom: 1 };
       this.sel = { nodes: {}, edges: {} };
       this.drag = null;
