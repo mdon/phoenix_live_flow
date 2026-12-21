@@ -36,8 +36,9 @@ PhoenixKit modules list it in `js_sources/0` instead.
 Delete / Backspace removes the selection, Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Y)
 undo and redo, Ctrl/⌘+C / V / D copy, paste and duplicate, Ctrl/⌘+A selects
 all, F fits the graph to the screen, Escape clears the selection, Space+drag or
-the middle button pans, Ctrl/⌘+wheel or a pinch zooms, Shift+drag selects by
-area.
+the middle button pans, a mouse wheel zooms at the pointer (a trackpad's
+two-finger scroll pans, a pinch or Ctrl/⌘+wheel zooms, Shift+wheel pans
+sideways), Shift+drag selects by area.
 
 ## License
 
