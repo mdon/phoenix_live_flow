@@ -27,7 +27,13 @@
   var PORT_GAP = 22;
   var GRID = 10;
   var MIN_ZOOM = 0.2;
-  var MAX_ZOOM = 2.5;
+  var MAX_ZOOM = 4;
+  // How a node is drawn by zoom (level of detail): below ICON_ZOOM only its
+  // icon, below COMPACT_ZOOM its icon and name, large; from DETAIL_ZOOM up
+  // its `detail` text where it has one.
+  var ICON_ZOOM = 0.35;
+  var COMPACT_ZOOM = 0.6;
+  var DETAIL_ZOOM = 1.6;
   // Below this a node's title can't be read: opening a graph never zooms out
   // further; it starts at the first nodes instead (the button fits it all).
   var READABLE_ZOOM = 0.65;
@@ -62,6 +68,21 @@
     ".plf-head{display:flex;align-items:center;gap:8px;height:" + HEADER_H + "px;padding:0 10px;border-bottom:1px solid color-mix(in oklab,var(--color-base-content,#111) 10%,transparent);",
     "border-radius:10px 10px 0 0;background:color-mix(in oklab,var(--plf-accent,var(--color-base-content,#111)) 7%,transparent)}",
     ".plf-icon{width:18px;height:18px;flex:none;color:var(--plf-accent,currentColor)}",
+    // zoomed out: name and icon large, the rest hidden; further out, the icon alone
+    ".plf-lod-compact .plf-sub,.plf-lod-icon .plf-sub,.plf-lod-compact .plf-plabel,.plf-lod-icon .plf-plabel,.plf-lod-icon .plf-badge{display:none}",
+    ".plf-lod-compact .plf-head,.plf-lod-icon .plf-head{height:100%;border-bottom:0;border-radius:10px;gap:12px;padding:0 14px}",
+    ".plf-lod-compact .plf-icon{width:40px;height:40px}",
+    ".plf-lod-compact .plf-title{font-size:22px;line-height:1.15;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3}",
+    ".plf-lod-icon .plf-head{justify-content:center;background:color-mix(in oklab,var(--plf-accent,var(--color-base-content,#111)) 16%,var(--color-base-100,#fff))}",
+    ".plf-lod-icon .plf-title,.plf-lod-icon .plf-dot{display:none}",
+    ".plf-lod-icon .plf-icon{width:64px;height:64px}",
+    // zoomed in: a node's `detail` text, where it has one, in place of its line
+    ".plf-detail{display:none}",
+    // hanging under the box, so the box (and its ports) keeps its size
+    ".plf-lod-detail .plf-detail{display:block;position:absolute;left:-1px;right:-1px;top:calc(100% - 6px);z-index:1;",
+    "padding:10px 12px 8px;font-size:8px;line-height:1.4;white-space:pre-line;overflow:hidden;max-height:150px;",
+    "color:color-mix(in oklab,var(--color-base-content,#111) 70%,transparent);background:var(--color-base-100,#fff);",
+    "border:1px solid color-mix(in oklab,var(--color-base-content,#111) 15%,transparent);border-top:0;border-radius:0 0 10px 10px}",
     ".plf-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}",
     ".plf-sub{padding:6px 12px 8px;color:color-mix(in oklab,var(--color-base-content,#111) 60%,transparent);font-size:12px;line-height:1.35;",
     "word-break:break-word;overflow:hidden}",
@@ -233,6 +254,12 @@
       var g = 20 * v.zoom;
       this.el.style.backgroundSize = g + "px " + g + "px";
       this.el.style.backgroundPosition = v.x + "px " + v.y + "px";
+      var lod = v.zoom < ICON_ZOOM ? "icon" : v.zoom < COMPACT_ZOOM ? "compact" : v.zoom >= DETAIL_ZOOM ? "detail" : "normal";
+      if (this.lod !== lod) {
+        if (this.lod) this.el.classList.remove("plf-lod-" + this.lod);
+        this.el.classList.add("plf-lod-" + lod);
+        this.lod = lod;
+      }
     },
 
     nodeHeight: function (n) {
@@ -259,7 +286,7 @@
       (this.graph.nodes || []).forEach(function (n) {
         keep[n.id] = true;
         var box = self.nodeLayer.querySelector('[data-node="' + CSS.escape(n.id) + '"]');
-        var sig = JSON.stringify([n.name, n.subtitle, n.hint, n.type_name, n.icon, n.color, n.kind, n.inputs, n.outputs, n.error_port, n.disabled]);
+        var sig = JSON.stringify([n.name, n.subtitle, n.hint, n.detail, n.type_name, n.icon, n.color, n.kind, n.inputs, n.outputs, n.error_port, n.disabled]);
         if (!box || box.dataset.sig !== sig) {
           if (box) box.remove();
           box = self.buildNode(n);
@@ -271,7 +298,8 @@
         box.style.left = at.x + "px";
         box.style.top = at.y + "px";
         var st = self.status[n.id];
-        box.className = "plf-node" + (box.dataset.labelled ? " labelled" : "") + (self.sel.nodes[n.id] ? " sel" : "") +
+        box.className = "plf-node" + (box.dataset.labelled ? " labelled" : "") + (box.dataset.detail ? " has-detail" : "") +
+          (self.sel.nodes[n.id] ? " sel" : "") +
           (n.disabled ? " disabled" : "") + (st ? " st-" + st : "");
         var dot = box.querySelector(".plf-dot");
         dot.className = "plf-dot" + (st ? " st-" + st : "");
@@ -311,6 +339,11 @@
       if (n.subtitle) {
         var s = el("div", "plf-text", sub);
         s.textContent = n.subtitle;
+      }
+      if (n.detail) {
+        var d = el("div", "plf-detail", sub);
+        d.textContent = n.detail;
+        box.dataset.detail = "1";
       }
       var self = this;
       (n.inputs || []).forEach(function (p) {
@@ -563,10 +596,17 @@
       var self = this;
       var root = this.el;
 
+      // A mouse wheel zooms at the pointer, and so does a pinch (ctrlKey);
+      // a trackpad's two-finger scroll pans. A wheel scrolls by lines, or by
+      // whole notches of 50px and more with nothing sideways; a trackpad by
+      // small, uneven pixel steps, often sideways too.
       root.addEventListener("wheel", function (ev) {
         ev.preventDefault();
-        if (ev.ctrlKey || ev.metaKey) {
-          self.zoomAt(Math.exp(-Math.max(-100, Math.min(100, ev.deltaY)) * 0.004), ev.clientX, ev.clientY);
+        var notch = ev.deltaMode !== 0 ||
+          (ev.deltaX === 0 && Math.abs(ev.deltaY) >= 50 && Number.isInteger(ev.deltaY));
+        if (ev.ctrlKey || ev.metaKey || (notch && !ev.shiftKey)) {
+          var dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+          self.zoomAt(Math.exp(-Math.max(-100, Math.min(100, dy)) * (notch ? 0.002 : 0.004)), ev.clientX, ev.clientY);
         } else {
           self.view.x -= ev.deltaX;
           self.view.y -= ev.deltaY;

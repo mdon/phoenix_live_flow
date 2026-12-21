@@ -37,9 +37,15 @@ defmodule PhoenixLiveFlow do
   ## Display graph
 
       %{nodes: [%{id:, name:, x:, y:, inputs: ["in"], outputs: ["out"],
-                  icon: "hero-…", color: "#…", type_name:, subtitle:, hint:,
+                  icon: "hero-…", color: "#…", type_name:, subtitle:, hint:, detail:,
                   error_port: false, disabled: false}],
         edges: [%{id:, from:, from_port:, to:, to_port:}]}
+
+  `hint` is the node's tooltip. `detail` is longer text shown in the box
+  only when zoomed in close (from 1.6×); zoomed out below 0.6× a node shows
+  its icon and name large, and below 0.35× its icon alone. A mouse wheel
+  zooms at the pointer; a trackpad's two-finger scroll pans and a pinch
+  zooms; dragging the empty canvas pans.
 
   `status` maps node ids to `running`, `ready`, `waiting`, `succeeded`,
   `failed`, `skipped` or `cancelled`; `edge_status` edge ids to `live`,
