@@ -78,6 +78,7 @@
     ".plf-lod-icon .plf-icon{width:64px;height:64px}",
     // zoomed in: a node's `detail` text, where it has one, in place of its line
     ".plf-detail{display:none}",
+    "[data-plf-pending]>*{opacity:.35;transition:opacity .08s}",
     // hanging under the box, so the box (and its ports) keeps its size
     ".plf-lod-detail .plf-detail{display:block;position:absolute;left:-1px;right:-1px;top:calc(100% - 6px);z-index:1;",
     "padding:10px 12px 8px;font-size:8px;line-height:1.4;white-space:pre-line;overflow:hidden;max-height:150px;",
@@ -234,8 +235,22 @@
     },
 
     push: function (event, payload) {
+      if (event === "flow:select" || event === "flow:open") this.markPending();
       if (this.el.dataset.target) this.pushEventTo(this.el.dataset.target, event, payload);
       else this.pushEvent(event, payload);
+    },
+
+    // Instant feedback while the server answers a selection: the element
+    // named by `data-pending-target` (a side panel) gets `data-plf-pending`,
+    // drawn faded. The server's next render drops the attribute (it is not
+    // in its markup); a timer drops it when no render comes.
+    markPending: function () {
+      var sel = this.el.dataset.pendingTarget;
+      var target = sel && document.querySelector(sel);
+      if (!target) return;
+      target.setAttribute("data-plf-pending", "");
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = setTimeout(function () { target.removeAttribute("data-plf-pending"); }, 1500);
     },
 
     // ── rendering ──────────────────────────────────────────────────────
