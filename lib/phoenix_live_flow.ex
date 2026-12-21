@@ -37,7 +37,7 @@ defmodule PhoenixLiveFlow do
   ## Display graph
 
       %{nodes: [%{id:, name:, x:, y:, inputs: ["in"], outputs: ["out"],
-                  icon: "hero-…", color: "#…", type_name:, subtitle:,
+                  icon: "hero-…", color: "#…", type_name:, subtitle:, hint:,
                   error_port: false, disabled: false}],
         edges: [%{id:, from:, from_port:, to:, to_port:}]}
 

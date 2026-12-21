@@ -33,7 +33,11 @@
   var READABLE_ZOOM = 0.65;
 
   var STYLE = [
-    ".plf{position:relative;overflow:hidden;width:100%;height:100%;min-height:420px;",
+    // The default size sits in the base layer: a page's own height class
+    // (Tailwind's utilities layer) must win over it, and unlayered rules
+    // beat every layer whatever their specificity.
+    "@layer base{.plf{height:100%;min-height:420px}}",
+    ".plf{position:relative;overflow:hidden;width:100%;",
     "background-color:var(--color-base-200,#f3f4f6);",
     "background-image:radial-gradient(circle,color-mix(in oklab,var(--color-base-content,#111) 18%,transparent) 1px,transparent 1px);",
     "user-select:none;-webkit-user-select:none;touch-action:none;outline:none;font-size:13px}",
@@ -59,15 +63,19 @@
     "border-radius:10px 10px 0 0;background:color-mix(in oklab,var(--plf-accent,var(--color-base-content,#111)) 7%,transparent)}",
     ".plf-icon{width:18px;height:18px;flex:none;color:var(--plf-accent,currentColor)}",
     ".plf-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}",
-    ".plf-sub{padding:6px 10px 8px;color:color-mix(in oklab,var(--color-base-content,#111) 60%,transparent);font-size:12px;min-height:22px;line-height:1.35;",
-    "word-break:break-word;max-height:4.2em;overflow:hidden}",
+    ".plf-sub{padding:6px 12px 8px;color:color-mix(in oklab,var(--color-base-content,#111) 60%,transparent);font-size:12px;line-height:1.35;",
+    "word-break:break-word;overflow:hidden}",
+    ".plf-node.labelled .plf-sub{padding-right:54px}",
+    ".plf-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}",
     ".plf-kind{font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.6}",
     ".plf-port{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--color-base-100,#fff);",
     "border:2px solid color-mix(in oklab,var(--color-base-content,#111) 45%,transparent);cursor:crosshair;z-index:2}",
     ".plf-port:hover,.plf-port.hot{border-color:var(--color-primary,#6366f1);background:var(--color-primary,#6366f1)}",
     ".plf-port.in{left:-8px}.plf-port.out{right:-8px}",
     ".plf-port.err{border-color:var(--color-error,#dc2626)}",
-    ".plf-plabel{position:absolute;right:12px;font-size:10px;opacity:.65;transform:translateY(-50%);pointer-events:none}",
+    ".plf-plabel{position:absolute;right:12px;max-width:44px;font-size:10px;line-height:1.2;text-align:right;opacity:.7;transform:translateY(-50%);pointer-events:none;",
+    "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 4px;border-radius:4px;background:var(--color-base-100,#fff)}",
+    ".plf-plabel.err{color:var(--color-error,#dc2626)}",
     ".plf-badge{font-size:10px;padding:1px 6px;border-radius:999px;background:color-mix(in oklab,var(--color-base-content,#111) 10%,transparent);white-space:nowrap}",
     ".plf-node.st-running{border-color:var(--color-info,#0ea5e9);animation:plf-pulse 1.2s ease-in-out infinite}",
     ".plf-node.st-ready{border-color:var(--color-warning,#d97706)}",
@@ -229,7 +237,7 @@
 
     nodeHeight: function (n) {
       var ports = Math.max((n.inputs || []).length, (n.outputs || []).length, 1);
-      return HEADER_H + Math.max(46, ports * PORT_GAP + 14);
+      return HEADER_H + Math.max(n.subtitle ? 80 : 46, ports * PORT_GAP + 14);
     },
 
     portY: function (n, side, port) {
@@ -249,7 +257,7 @@
       (this.graph.nodes || []).forEach(function (n) {
         keep[n.id] = true;
         var box = self.nodeLayer.querySelector('[data-node="' + CSS.escape(n.id) + '"]');
-        var sig = JSON.stringify([n.name, n.subtitle, n.icon, n.color, n.kind, n.inputs, n.outputs, n.error_port, n.disabled]);
+        var sig = JSON.stringify([n.name, n.subtitle, n.hint, n.type_name, n.icon, n.color, n.kind, n.inputs, n.outputs, n.error_port, n.disabled]);
         if (!box || box.dataset.sig !== sig) {
           if (box) box.remove();
           box = self.buildNode(n);
@@ -261,8 +269,8 @@
         box.style.left = at.x + "px";
         box.style.top = at.y + "px";
         var st = self.status[n.id];
-        box.className = "plf-node" + (self.sel.nodes[n.id] ? " sel" : "") + (n.disabled ? " disabled" : "") +
-          (st ? " st-" + st : "");
+        box.className = "plf-node" + (box.dataset.labelled ? " labelled" : "") + (self.sel.nodes[n.id] ? " sel" : "") +
+          (n.disabled ? " disabled" : "") + (st ? " st-" + st : "");
         var dot = box.querySelector(".plf-dot");
         dot.className = "plf-dot" + (st ? " st-" + st : "");
         dot.style.display = st ? "" : "none";
@@ -287,7 +295,9 @@
       icon.setAttribute("aria-hidden", "true");
       var title = el("span", "plf-title", head);
       title.textContent = n.name || n.id;
-      title.title = (n.name || n.id) + (n.type_name ? " — " + n.type_name : "");
+      title.title = (n.name || n.id) + (n.type_name && n.type_name !== n.name ? " — " + n.type_name : "");
+      // Hovering the box explains what the node does (`hint`, else nothing).
+      if (n.hint) box.title = (n.type_name || n.name || n.id) + "\n\n" + n.hint;
       var badge = el("span", "plf-badge", head);
       badge.style.display = "none";
       el("span", "plf-dot", head);
@@ -297,7 +307,7 @@
         k.textContent = n.type_name;
       }
       if (n.subtitle) {
-        var s = el("div", null, sub);
+        var s = el("div", "plf-text", sub);
         s.textContent = n.subtitle;
       }
       var self = this;
@@ -317,10 +327,14 @@
         var y = self.portY(n, "out", p);
         port.style.top = (y - 7) + "px";
         port.title = p;
-        if (outs.length > 1 || p !== "out") {
-          var lab = el("div", "plf-plabel", box);
+        // A lone "out" needs no label; any named port gets one, in a column
+        // the text keeps clear of (`labelled`).
+        if (p !== "out" || outs.length > 1) {
+          var lab = el("div", "plf-plabel" + (p === "error" ? " err" : ""), box);
           lab.textContent = p;
+          lab.title = p;
           lab.style.top = y + "px";
+          box.dataset.labelled = "1";
         }
       });
       return box;
@@ -444,11 +458,15 @@
       while (m.firstChild) m.removeChild(m.firstChild);
       var b = this.bounds();
       if (!b) { m.style.display = "none"; return; }
-      m.style.display = (this.graph.nodes || []).length > 3 ? "" : "none";
       var rect = this.el.getBoundingClientRect();
       var v = this.view;
       var vx1 = -v.x / v.zoom, vy1 = -v.y / v.zoom;
       var vx2 = vx1 + rect.width / v.zoom, vy2 = vy1 + rect.height / v.zoom;
+      // Only while part of the graph is out of view: a map of what is
+      // already all on screen is clutter.
+      var hidden = b.x1 < vx1 || b.y1 < vy1 || b.x2 > vx2 || b.y2 > vy2;
+      m.style.display = hidden ? "" : "none";
+      if (!hidden) return;
       var x1 = Math.min(b.x1, vx1), y1 = Math.min(b.y1, vy1);
       var x2 = Math.max(b.x2, vx2), y2 = Math.max(b.y2, vy2);
       var s = Math.min(170 / (x2 - x1 || 1), 110 / (y2 - y1 || 1));
