@@ -10,7 +10,7 @@ defmodule PhoenixLiveFlow.MixProject do
       app: :phoenix_live_flow,
       version: @version,
       description: @description,
-      elixir: "~> 1.15",
+      elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
       package: package(),
@@ -37,7 +37,6 @@ defmodule PhoenixLiveFlow.MixProject do
     [
       {:phoenix_live_view, "~> 1.0"},
       {:phoenix, "~> 1.7"},
-      {:jason, "~> 1.4"},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:lazy_html, ">= 0.1.0", only: :test}

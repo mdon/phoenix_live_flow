@@ -89,12 +89,12 @@ defmodule PhoenixLiveFlow do
   def canvas(assigns) do
     assigns =
       assigns
-      |> assign(:graph_json, Jason.encode!(assigns.graph))
-      |> assign(:status_json, Jason.encode!(assigns.status))
-      |> assign(:edge_status_json, Jason.encode!(assigns.edge_status))
-      |> assign(:badges_json, Jason.encode!(assigns.badges))
-      |> assign(:selected_json, assigns.selected && Jason.encode!(assigns.selected))
-      |> assign(:viewport_json, assigns.viewport && Jason.encode!(assigns.viewport))
+      |> assign(:graph_json, JSON.encode!(assigns.graph))
+      |> assign(:status_json, JSON.encode!(assigns.status))
+      |> assign(:edge_status_json, JSON.encode!(assigns.edge_status))
+      |> assign(:badges_json, JSON.encode!(assigns.badges))
+      |> assign(:selected_json, assigns.selected && JSON.encode!(assigns.selected))
+      |> assign(:viewport_json, assigns.viewport && JSON.encode!(assigns.viewport))
       |> assign(:target_attr, target_attr(assigns.target))
 
     ~H"""
