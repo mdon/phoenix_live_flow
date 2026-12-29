@@ -16,7 +16,7 @@ the display graph, `PhoenixLiveFlow.Layout` for automatic layout and
 ## Installation
 
 ```elixir
-{:phoenix_live_flow, "~> 0.1"}
+{:phoenix_live_flow, "~> 0.2"}
 ```
 
 Register the hook from `priv/static/assets/phoenix_live_flow.js` (it sets

@@ -1,7 +1,7 @@
 defmodule PhoenixLiveFlow.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.2.0"
   @description "Node-graph canvas for Phoenix LiveView: nodes with typed ports, wiring, pan and zoom, minimap, undo, and a live overlay for running workflows"
   @source_url "https://github.com/mdon/phoenix_live_flow"
 

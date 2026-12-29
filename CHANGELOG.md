@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 - 2026-12-29
+
+### Breaking
+
+- **Requires Elixir 1.18** (was 1.15): the canvas data is encoded with
+  Elixir's own `JSON` module, and `jason` is no longer a dependency.
+- **Structs in the canvas data need `JSON.Encoder`.** A struct passed in
+  `graph`, `status`, `edge_status`, `badges`, `selected` or `viewport` that
+  derives only `Jason.Encoder` now raises `Protocol.UndefinedError`. Add
+  `@derive JSON.Encoder` (Elixir 1.18+) or pass plain maps. Plain maps,
+  strings, numbers, booleans and `nil` encode exactly as before.
+- **`Decimal` values** are rendered by Decimal's own `JSON.Encoder`, which
+  keeps the exponent form: `Decimal.new("1E+3")` becomes `"1E+3"` where
+  `jason` gave `"1000"`. Decimal below 2.3.0 has no `JSON.Encoder` and
+  raises; convert with `Decimal.to_string/2` if the format matters.
+
 ## 0.1.0 - 2026-12-21
 
 First release: a node-graph canvas for Phoenix LiveView.
